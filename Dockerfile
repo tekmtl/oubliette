@@ -1,17 +1,17 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.85-bookworm AS builder
+FROM rust:1-bookworm AS builder
 WORKDIR /app
 
-# Copy workspace manifests and source
-COPY Cargo.toml ./
+# Copy workspace manifests, lockfile, and source
+COPY Cargo.toml Cargo.lock ./
 COPY crates/oubliette-core/Cargo.toml crates/oubliette-core/Cargo.toml
 COPY crates/oubliette-server/Cargo.toml crates/oubliette-server/Cargo.toml
 COPY crates/oubliette-core/src crates/oubliette-core/src
 COPY crates/oubliette-server/src crates/oubliette-server/src
 COPY crates/oubliette-server/migrations crates/oubliette-server/migrations
 
-RUN cargo build --release --bin oubliette-server
+RUN cargo build --release --locked --bin oubliette-server
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
