@@ -3,6 +3,8 @@ name = "oubliette-client"
 version = "0.1.0"
 edition = "2021"
 
+[workspace]
+
 [lib]
 name = "oubliette_client_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

@@ -4,6 +4,7 @@ members = [
     "crates/oubliette-core",
     "crates/oubliette-server",
 ]
+exclude = ["client/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
