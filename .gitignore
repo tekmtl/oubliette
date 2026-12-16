@@ -1,0 +1,21 @@
+# Rust
+target/
+**/*.rs.bk
+
+# Node / Frontend
+node_modules/
+dist/
+client/dist/
+client/src-tauri/target/
+client/src-tauri/gen/
+
+# Env & local data
+.env
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# OS
+.DS_Store
+Thumbs.db

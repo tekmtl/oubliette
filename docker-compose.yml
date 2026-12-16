@@ -1,0 +1,27 @@
+services:
+  oubliette-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oubliette-server
+    restart: unless-stopped
+    ports:
+      - "${OUBLIETTE_PORT:-8443}:8443"
+    environment:
+      OUBLIETTE_HOST: "0.0.0.0"
+      OUBLIETTE_PORT: "8443"
+      DATABASE_URL: "sqlite:///data/oubliette.db?mode=rwc"
+      OUBLIETTE_JWT_SECRET: "${OUBLIETTE_JWT_SECRET:-change-me-to-a-64-char-hex-secret-in-production}"
+      OUBLIETTE_SERVER_MASTER_KEY: "${OUBLIETTE_SERVER_MASTER_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}"
+      OUBLIETTE_ALLOW_REGISTRATION: "${OUBLIETTE_ALLOW_REGISTRATION:-true}"
+      OUBLIETTE_CORS_ORIGINS: "${OUBLIETTE_CORS_ORIGINS:-*}"
+    volumes:
+      - oubliette_data:/data
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  oubliette_data:
