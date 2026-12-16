@@ -8,10 +8,23 @@ interface Props {
 
 export const GeneratorModal: React.FC<Props> = ({ onClose }) => {
   const [mode, setMode] = useState<"password" | "passphrase">("password");
-  const [length, setLength] = useState(20);
-  const [wordCount, setWordCount] = useState(5);
-  const [symbols, setSymbols] = useState(true);
+
+  // Password options
+  const [useRange, setUseRange] = useState(false);
+  const [minLength, setMinLength] = useState(16);
+  const [maxLength, setMaxLength] = useState(24);
+  const [lowercase, setLowercase] = useState(true);
+  const [uppercase, setUppercase] = useState(true);
   const [digits, setDigits] = useState(true);
+  const [symbols, setSymbols] = useState(true);
+  const [excludeAmbiguous, setExcludeAmbiguous] = useState(false);
+
+  // Passphrase options
+  const [wordCount, setWordCount] = useState(5);
+  const [separator, setSeparator] = useState("-");
+  const [capitalize, setCapitalize] = useState(true);
+  const [includeNumber, setIncludeNumber] = useState(true);
+
   const [value, setValue] = useState("");
   const [entropy, setEntropy] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -19,21 +32,23 @@ export const GeneratorModal: React.FC<Props> = ({ onClose }) => {
   const generate = async () => {
     if (mode === "password") {
       const res = await generatePassword({
-        length,
-        lowercase: true,
-        uppercase: true,
+        length: maxLength,
+        min_length: useRange ? minLength : null,
+        max_length: useRange ? maxLength : null,
+        lowercase,
+        uppercase,
         digits,
         symbols,
-        exclude_ambiguous: false,
+        exclude_ambiguous: excludeAmbiguous,
       });
       setValue(res.value);
       setEntropy(res.entropy_bits);
     } else {
       const res = await generatePassphrase({
         word_count: wordCount,
-        separator: "-",
-        capitalize: true,
-        include_number: true,
+        separator: separator || "-",
+        capitalize,
+        include_number: includeNumber,
       });
       setValue(res.value);
       setEntropy(res.entropy_bits);
@@ -42,7 +57,21 @@ export const GeneratorModal: React.FC<Props> = ({ onClose }) => {
 
   useEffect(() => {
     generate();
-  }, [mode, length, wordCount, symbols, digits]);
+  }, [
+    mode,
+    useRange,
+    minLength,
+    maxLength,
+    lowercase,
+    uppercase,
+    digits,
+    symbols,
+    excludeAmbiguous,
+    wordCount,
+    separator,
+    capitalize,
+    includeNumber,
+  ]);
 
   return (
     <div className="modal-backdrop">
@@ -74,7 +103,9 @@ export const GeneratorModal: React.FC<Props> = ({ onClose }) => {
             {value}
           </div>
           <div className="field-row">
-            <span style={{ fontSize: 12, color: "var(--success)" }}>{entropy} bits entropy</span>
+            <span style={{ fontSize: 12, color: "var(--success)" }}>
+              {value.length} chars · {entropy} bits entropy
+            </span>
             <div style={{ display: "flex", gap: 6 }}>
               <button className="btn btn-secondary btn-sm" onClick={generate}>
                 <RefreshCw size={13} /> Regenerate
@@ -95,45 +126,131 @@ export const GeneratorModal: React.FC<Props> = ({ onClose }) => {
 
         {mode === "password" ? (
           <div style={{ display: "grid", gap: 10 }}>
-            <div className="form-group">
-              <label className="form-label">Length: {length}</label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={useRange}
+                onChange={(e) => setUseRange(e.target.checked)}
+                style={{ width: "auto" }}
+              />
+              Random length between X and Y
+            </label>
+
+            <div style={{ display: "flex", gap: 10 }}>
+              {useRange && (
+                <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
+                  <label className="form-label">Min Length: {minLength}</label>
+                  <input
+                    type="range"
+                    min={8}
+                    max={maxLength}
+                    value={minLength}
+                    onChange={(e) => setMinLength(Number(e.target.value))}
+                  />
+                </div>
+              )}
+              <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
+                <label className="form-label">
+                  {useRange ? `Max Length: ${maxLength}` : `Length: ${maxLength}`}
+                </label>
+                <input
+                  type="range"
+                  min={useRange ? minLength : 8}
+                  max={64}
+                  value={maxLength}
+                  onChange={(e) => setMaxLength(Number(e.target.value))}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={uppercase}
+                  onChange={(e) => setUppercase(e.target.checked)}
+                  style={{ width: "auto" }}
+                />
+                Uppercase (A-Z)
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={lowercase}
+                  onChange={(e) => setLowercase(e.target.checked)}
+                  style={{ width: "auto" }}
+                />
+                Lowercase (a-z)
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={digits}
+                  onChange={(e) => setDigits(e.target.checked)}
+                  style={{ width: "auto" }}
+                />
+                Numbers (0-9)
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={symbols}
+                  onChange={(e) => setSymbols(e.target.checked)}
+                  style={{ width: "auto" }}
+                />
+                Special Chars (!@#$...)
+              </label>
+            </div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={excludeAmbiguous}
+                onChange={(e) => setExcludeAmbiguous(e.target.checked)}
+                style={{ width: "auto" }}
+              />
+              Exclude ambiguous characters (0, O, 1, l, I)
+            </label>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 10 }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="form-label">Words: {wordCount}</label>
               <input
                 type="range"
-                min={8}
-                max={64}
-                value={length}
-                onChange={(e) => setLength(Number(e.target.value))}
+                min={3}
+                max={12}
+                value={wordCount}
+                onChange={(e) => setWordCount(Number(e.target.value))}
               />
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="form-label">Word Separator</label>
+              <select value={separator} onChange={(e) => setSeparator(e.target.value)}>
+                <option value="-">Hyphen (-)</option>
+                <option value="_">Underscore (_)</option>
+                <option value=".">Period (.)</option>
+                <option value=" ">Space</option>
+              </select>
             </div>
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
               <input
                 type="checkbox"
-                checked={digits}
-                onChange={(e) => setDigits(e.target.checked)}
+                checked={capitalize}
+                onChange={(e) => setCapitalize(e.target.checked)}
                 style={{ width: "auto" }}
               />
-              Include Numbers (0-9)
+              Capitalize each word
             </label>
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
               <input
                 type="checkbox"
-                checked={symbols}
-                onChange={(e) => setSymbols(e.target.checked)}
+                checked={includeNumber}
+                onChange={(e) => setIncludeNumber(e.target.checked)}
                 style={{ width: "auto" }}
               />
-              Include Symbols (!@#$...)
+              Include a random number
             </label>
-          </div>
-        ) : (
-          <div className="form-group">
-            <label className="form-label">Words: {wordCount}</label>
-            <input
-              type="range"
-              min={3}
-              max={10}
-              value={wordCount}
-              onChange={(e) => setWordCount(Number(e.target.value))}
-            />
           </div>
         )}
       </div>

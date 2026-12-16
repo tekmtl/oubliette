@@ -6,6 +6,7 @@ import { GeneratorModal } from "./components/GeneratorModal";
 import { ItemDetail } from "./components/ItemDetail";
 import { ItemList } from "./components/ItemList";
 import { NewItemModal } from "./components/NewItemModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { FilterCategory, Sidebar } from "./components/Sidebar";
 import type { SessionInfo, VaultItemPayload } from "./types";
 
@@ -18,6 +19,7 @@ export const App: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const [showGenModal, setShowGenModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [changePwItem, setChangePwItem] = useState<VaultItemPayload | null>(null);
 
   const handleSync = async () => {
@@ -39,7 +41,10 @@ export const App: React.FC = () => {
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      if (filter !== "all" && item.item_type !== filter) return false;
+      if (filter === "password" && item.item_type !== "password" && !item.password) return false;
+      if (filter === "totp" && item.item_type !== "totp" && !item.totp) return false;
+      if (filter === "passkey" && item.item_type !== "passkey" && !item.passkey) return false;
+      if (filter === "note" && item.item_type !== "note") return false;
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -80,6 +85,7 @@ export const App: React.FC = () => {
         activeFilter={filter}
         onSelectFilter={setFilter}
         onOpenGenerator={() => setShowGenModal(true)}
+        onOpenSettings={() => setShowSettingsModal(true)}
         onSync={handleSync}
         onLock={handleLock}
         syncing={syncing}
@@ -111,6 +117,15 @@ export const App: React.FC = () => {
       )}
 
       {showGenModal && <GeneratorModal onClose={() => setShowGenModal(false)} />}
+
+      {showSettingsModal && (
+        <SettingsModal
+          session={session}
+          itemCount={items.length}
+          onClose={() => setShowSettingsModal(false)}
+          onImported={handleSync}
+        />
+      )}
 
       {changePwItem && (
         <ChangePasswordModal

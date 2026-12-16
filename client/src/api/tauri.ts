@@ -71,6 +71,8 @@ export async function createPasskey(
 
 export async function generatePassword(opts: {
   length: number;
+  min_length?: number | null;
+  max_length?: number | null;
   lowercase: boolean;
   uppercase: boolean;
   digits: boolean;
@@ -94,6 +96,17 @@ export async function resolveChangePassword(
   overrideUrl?: string | null
 ): Promise<ChangePasswordResolution> {
   return invoke("resolve_change_password_cmd", { siteUrl, overrideUrl });
+}
+
+export async function exportEncryptedBackup(passphrase: string): Promise<string> {
+  return invoke("export_encrypted_backup_cmd", { passphrase });
+}
+
+export async function importEncryptedBackup(
+  backupJson: string,
+  passphrase: string
+): Promise<number> {
+  return invoke("import_encrypted_backup_cmd", { backupJson, passphrase });
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

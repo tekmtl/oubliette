@@ -36,6 +36,10 @@ const WORDLIST: &[&str] = &[
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PasswordOptions {
     pub length: usize,
+    #[serde(default)]
+    pub min_length: Option<usize>,
+    #[serde(default)]
+    pub max_length: Option<usize>,
     pub lowercase: bool,
     pub uppercase: bool,
     pub digits: bool,
@@ -47,6 +51,8 @@ impl Default for PasswordOptions {
     fn default() -> Self {
         Self {
             length: 20,
+            min_length: None,
+            max_length: None,
             lowercase: true,
             uppercase: true,
             digits: true,
@@ -82,7 +88,15 @@ pub struct GeneratedSecret {
 }
 
 pub fn generate_password(opts: &PasswordOptions) -> GeneratedSecret {
-    let length = opts.length.clamp(8, 128);
+    let mut rng = OsRng;
+    let length = match (opts.min_length, opts.max_length) {
+        (Some(min_l), Some(max_l)) => {
+            let lo = min_l.clamp(8, 128);
+            let hi = max_l.clamp(lo, 128);
+            rng.gen_range(lo..=hi)
+        }
+        _ => opts.length.clamp(8, 128),
+    };
     let mut pools: Vec<Vec<u8>> = Vec::new();
 
     let filter = |bytes: &[u8]| -> Vec<u8> {
@@ -111,7 +125,6 @@ pub fn generate_password(opts: &PasswordOptions) -> GeneratedSecret {
 
     let combined: Vec<u8> = pools.iter().flatten().copied().collect();
     let mut chars: Vec<u8> = Vec::with_capacity(length);
-    let mut rng = OsRng;
 
     // Guarantee at least one character from each selected pool
     for pool in &pools {

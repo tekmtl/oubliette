@@ -10,8 +10,8 @@ use chrono::{DateTime, Utc};
 use oubliette_core::{
     crypto::{decrypt_aead, encrypt_aead},
     models::{
-        EncryptedVaultItem, SecurityMode, ServerManagedSyncItem, SyncResponse, UpsertItemRequest,
-        VaultItemPayload, VaultItemType,
+        BulkImportRequest, BulkImportResponse, EncryptedVaultItem, SecurityMode,
+        ServerManagedSyncItem, SyncResponse, UpsertItemRequest, VaultItemPayload, VaultItemType,
     },
 };
 use serde::Deserialize;
@@ -210,6 +210,84 @@ pub async fn delete_item(
     }
 
     Ok(Json(serde_json::json!({ "status": "deleted", "id": item_id })))
+}
+
+pub async fn bulk_import(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<BulkImportRequest>,
+) -> Result<Json<BulkImportResponse>, ApiError> {
+    let now = Utc::now().to_rfc3339();
+    let mut tx = state.pool.begin().await?;
+    let mut imported_count = 0usize;
+
+    match (user.security_mode, req) {
+        (SecurityMode::E2ee, BulkImportRequest::E2ee { items }) => {
+            for item in items {
+                sqlx::query(
+                    "INSERT INTO vault_items (id, user_id, item_type, ciphertext_b64, nonce_b64, version, deleted, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(user_id, id) DO UPDATE SET
+                        item_type = excluded.item_type,
+                        ciphertext_b64 = excluded.ciphertext_b64,
+                        nonce_b64 = excluded.nonce_b64,
+                        version = vault_items.version + 1,
+                        deleted = 0,
+                        updated_at = excluded.updated_at",
+                )
+                .bind(item.id.to_string())
+                .bind(user.user_id.to_string())
+                .bind(item.item_type.as_str())
+                .bind(&item.ciphertext_b64)
+                .bind(&item.nonce_b64)
+                .bind(item.version)
+                .bind(if item.deleted { 1 } else { 0 })
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?;
+                imported_count += 1;
+            }
+        }
+        (SecurityMode::ServerManaged, BulkImportRequest::ServerManaged { items }) => {
+            let dek = load_user_dek(&state, user.user_id).await?;
+            for item in items {
+                let json_bytes = serde_json::to_vec(&item)
+                    .map_err(|e| ApiError::Internal(format!("json encode failed: {e}")))?;
+                let aad = format!("{}:{}", user.user_id, item.id);
+                let (ct, nonce) = encrypt_aead(&dek, &json_bytes, aad.as_bytes())
+                    .map_err(|e| ApiError::Internal(format!("encrypt failed: {e}")))?;
+
+                sqlx::query(
+                    "INSERT INTO vault_items (id, user_id, item_type, ciphertext_b64, nonce_b64, version, deleted, updated_at)
+                     VALUES (?, ?, ?, ?, ?, 1, 0, ?)
+                     ON CONFLICT(user_id, id) DO UPDATE SET
+                        item_type = excluded.item_type,
+                        ciphertext_b64 = excluded.ciphertext_b64,
+                        nonce_b64 = excluded.nonce_b64,
+                        version = vault_items.version + 1,
+                        deleted = 0,
+                        updated_at = excluded.updated_at",
+                )
+                .bind(item.id.to_string())
+                .bind(user.user_id.to_string())
+                .bind(item.item_type.as_str())
+                .bind(&ct)
+                .bind(&nonce)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await?;
+                imported_count += 1;
+            }
+        }
+        _ => {
+            return Err(ApiError::BadRequest(
+                "import payload mode does not match account security_mode".to_string(),
+            ));
+        }
+    }
+
+    tx.commit().await?;
+    Ok(Json(BulkImportResponse { imported_count }))
 }
 
 async fn load_user_dek(

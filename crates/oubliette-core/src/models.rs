@@ -208,3 +208,15 @@ pub struct ServerManagedSyncItem {
     pub deleted: bool,
     pub updated_at: DateTime<Utc>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum BulkImportRequest {
+    E2ee { items: Vec<EncryptedVaultItem> },
+    ServerManaged { items: Vec<VaultItemPayload> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BulkImportResponse {
+    pub imported_count: usize,
+}

@@ -1,4 +1,5 @@
 use oubliette_core::{
+    backup::{export_encrypted_backup, import_encrypted_backup, EncryptedBackupFile},
     change_pw::{resolve_local, ChangePasswordResolution},
     crypto::{
         decrypt_aead, derive_auth_key_b64, derive_master_key, derive_vault_key, encrypt_aead,
@@ -9,9 +10,9 @@ use oubliette_core::{
         PasswordOptions,
     },
     models::{
-        AuthParamsResponse, AuthResponse, EncryptedVaultItem, LoginRequest, PasskeyData,
-        RegisterRequest, SecurityMode, SyncResponse, TotpConfig, UpsertItemRequest,
-        VaultItemPayload,
+        AuthParamsResponse, AuthResponse, BulkImportRequest, BulkImportResponse,
+        EncryptedVaultItem, LoginRequest, PasskeyData, RegisterRequest, SecurityMode,
+        SyncResponse, TotpConfig, UpsertItemRequest, VaultItemPayload,
     },
     passkey::create_passkey,
     totp::{generate_totp_now, parse_otpauth_uri, TotpCode},
@@ -387,6 +388,78 @@ async fn resolve_change_password_cmd(
         .ok_or_else(|| "could not parse site URL".to_string())
 }
 
+#[tauri::command]
+async fn export_encrypted_backup_cmd(
+    state: tauri::State<'_, ClientState>,
+    passphrase: String,
+) -> Result<String, String> {
+    let guard = state.session.lock().await;
+    let sess = guard.as_ref().ok_or("vault is locked")?;
+    let items: Vec<VaultItemPayload> = sess.items.values().cloned().collect();
+    let backup = export_encrypted_backup(&items, &passphrase).map_err(|e| e.to_string())?;
+    serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn import_encrypted_backup_cmd(
+    state: tauri::State<'_, ClientState>,
+    backup_json: String,
+    passphrase: String,
+) -> Result<usize, String> {
+    let backup: EncryptedBackupFile =
+        serde_json::from_str(&backup_json).map_err(|_| "invalid .oubliette backup file")?;
+    let items = import_encrypted_backup(&backup, &passphrase).map_err(|e| e.to_string())?;
+
+    let mut guard = state.session.lock().await;
+    let sess = guard.as_mut().ok_or("vault is locked")?;
+
+    let req = match sess.security_mode {
+        SecurityMode::E2ee => {
+            let v_key = sess.vault_key.as_ref().ok_or("missing vault key")?;
+            let mut enc_items = Vec::with_capacity(items.len());
+            for item in &items {
+                let json_bytes = serde_json::to_vec(item).map_err(|e| e.to_string())?;
+                let aad = format!("{}:{}", sess.user_id, item.id);
+                let (ct, nonce) = encrypt_aead(v_key, &json_bytes, aad.as_bytes())
+                    .map_err(|e| e.to_string())?;
+                enc_items.push(EncryptedVaultItem {
+                    id: item.id,
+                    item_type: item.item_type,
+                    ciphertext_b64: ct,
+                    nonce_b64: nonce,
+                    version: 1,
+                    deleted: false,
+                    updated_at: item.updated_at,
+                });
+            }
+            BulkImportRequest::E2ee { items: enc_items }
+        }
+        SecurityMode::ServerManaged => BulkImportRequest::ServerManaged {
+            items: items.clone(),
+        },
+    };
+
+    let resp = state
+        .http
+        .post(format!("{}/api/v1/vault/import", sess.server_url))
+        .bearer_auth(&sess.token)
+        .json(&req)
+        .send()
+        .await
+        .map_err(|e| format!("import failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        let txt = resp.text().await.unwrap_or_default();
+        return Err(format!("import failed: {txt}"));
+    }
+
+    let body: BulkImportResponse = resp.json().await.map_err(|e| e.to_string())?;
+    for item in items {
+        sess.items.insert(item.id, item);
+    }
+    Ok(body.imported_count)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let http = reqwest::Client::builder()
@@ -413,6 +486,8 @@ pub fn run() {
             generate_password_cmd,
             generate_passphrase_cmd,
             resolve_change_password_cmd,
+            export_encrypted_backup_cmd,
+            import_encrypted_backup_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Oubliette");

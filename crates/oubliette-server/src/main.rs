@@ -20,7 +20,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use vault::{delete_item, sync_vault, upsert_item};
+use vault::{bulk_import, delete_item, sync_vault, upsert_item};
 
 async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({
@@ -84,6 +84,7 @@ async fn main() {
         .route("/api/v1/vault/sync", get(sync_vault))
         .route("/api/v1/vault/items", post(upsert_item))
         .route("/api/v1/vault/items/:id", delete(delete_item))
+        .route("/api/v1/vault/import", post(bulk_import))
         .route("/api/v1/change-password/resolve", get(resolve_change_password))
         .layer(cors)
         .layer(TraceLayer::new_for_http())

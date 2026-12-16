@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod change_pw;
 pub mod crypto;
 pub mod generator;
