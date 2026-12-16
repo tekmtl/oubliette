@@ -76,6 +76,7 @@ async fn main() {
     };
 
     let app = Router::new()
+        .route("/", get(health))
         .route("/health", get(health))
         .route("/api/v1/auth/params", get(get_auth_params))
         .route("/api/v1/auth/register", post(register))
